@@ -1,0 +1,6 @@
+postgres:
+    port: "5000"
+project:
+    name: new-tours-analytics
+webserver:
+    port: "8079"
