@@ -1,13 +1,62 @@
+import json
 import logging
+from datetime import datetime
 
 from airflow.sdk import task_group
 from airflow.decorators import dag, task
 from include.RainbowScraper import RainbowScraper
+from airflow.providers.amazon.aws.hooks.s3 import S3Hook
 
-#TODO: save xcoms on S3
+class NewRainbowParser:
+    def __init__(self, raw_data):
+        self.data = raw_data
+
+    def parse_tour_data(self, tour_data):
+        pass
+
+    def parse_basic_tour(self, basic_tour):
+        pass
+
+    def parse_tour_details(self, details):
+        pass
+
+    def parse_tour_prices(self, prices):
+        data_class = None
+        return data_class
+
+
+
+class RainbowS3Saver:
+    def __init__(self, bucket_name: str ='touristics', aws_conn_id: str ='MINIO_MEMLEAK'):
+        self.tour_operator = "Rainbow"
+        self.bucket_name = bucket_name
+        self.aws_conn_id = aws_conn_id
+
+    @staticmethod
+    def prepare_data(tour_data) -> str:
+        return json.dumps(tour_data)
+
+    def create_s3_path(self, tour_data: dict, ti) -> str:
+        task_time = ti.start_date.strftime("%H:%M")
+        tour_name = tour_data["TourDetails"]["BazoweInformacje"]["OfertaUrlNoParams"].split('/')[1] #TODO: parser class?
+        day = datetime.today().day
+        month = datetime.today().month
+        year = datetime.today().year
+        s3_path = f"{self.tour_operator}/{year}/{month:02d}/{day:02d}/{tour_name}/{task_time}.json"
+
+        return s3_path
+
+    def save_on_s3(self, tour_data, ti) -> None:
+        hook = S3Hook(aws_conn_id=self.aws_conn_id)
+        hook.load_string(
+            bucket_name=self.bucket_name,
+            string_data=self.prepare_data(tour_data),
+            key=self.create_s3_path(tour_data, ti),
+            replace=True
+        )
+
 
 @dag(
-    # start_date=datetime(2024, 1, 1),
     schedule="@daily",
     catchup=False,
     doc_md=__doc__,
@@ -15,13 +64,14 @@ from include.RainbowScraper import RainbowScraper
     tags=["rainbow"],
 )
 def download_tours_rainbow():
+
     @task(
         #outlets=[Asset("current_astronauts")]
     )
     def get_all_guided_tours(**context) -> list[dict]: #download and save to S3 bucket
         try:
             rs = RainbowScraper()
-            results = rs.get_all_tours(limit=1000)[0:6]
+            results = rs.get_all_tours(limit=1000)[0:10]
             logging.info(f"Results: {results}")
             logging.info(f"Tour amount: {len(results)}")  #726
         except Exception:
@@ -29,13 +79,12 @@ def download_tours_rainbow():
         return results
 
     @task_group
-    def get_tour_details_group(tour):
+    def get_tour_details_group(tour_data):
 
         @task
         def get_tour_details(tour):
             rs = RainbowScraper()
             tour_details = rs.get_tour_details(tour)
-            print("TOUR DETAILS:", tour_details)
             return tour_details
 
         @task
@@ -46,25 +95,20 @@ def download_tours_rainbow():
 
 
         @task
-        def save_tour_in_s3(tour, tour_details, tour_prices):
-            merged_tour_details = {
-                "Tour": tour,
+        def save_tour_in_s3(tour, tour_details, tour_prices, ti=None):
+            tour_data = {
+                "BasicTourInfo": tour,
                 "TourDetails": tour_details,
                 "Prices": tour_prices
             }
 
-            #TODO: save on S3
-            s3_path = "s3://ToursScraper/Rainbow/2025/08/09/tour_A/timestamp.yaml"
-            # minio.dev.ta.memleak.pl/
+            RainbowS3Saver().save_on_s3(tour_data, ti)
 
-            return merged_tour_details
-
-        tour_details = get_tour_details(tour)
-        tour_prices = get_tour_prices(tour_details)
-        save_tour_in_s3(tour, tour_details, tour_prices)
+        details = get_tour_details(tour_data)
+        prices = get_tour_prices(details)
+        save_tour_in_s3(tour_data, details, prices)
 
     tours_list = get_all_guided_tours()
-    get_tour_details_group.expand(tour=tours_list)
+    get_tour_details_group.expand(tour_data=tours_list)
 
-# Instantiate the DAG
 download_tours_rainbow()
