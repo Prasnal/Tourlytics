@@ -1,7 +1,8 @@
 import json
 import logging
 from datetime import datetime
-
+import io
+import pandas as pd
 from airflow.sdk import task_group
 from airflow.decorators import dag, task
 from include.RainbowScraper import RainbowScraper
@@ -36,32 +37,52 @@ class RainbowS3Saver:
     def prepare_data(tour_data) -> str:
         return json.dumps(tour_data)
 
-    def create_s3_path(self, tour_data: dict, ti) -> str:
+    def create_s3_path(self, tour_data: dict, ti, extension) -> str:
         task_time = ti.start_date.strftime("%H:%M")
-        tour_name = tour_data["TourDetails"]["BazoweInformacje"]["OfertaUrlNoParams"].split('/')[1] #TODO: parser class?
+        tour_name = tour_data["ScraperDetails"]["TourName"]  #tour_data["TourDetails"]["BazoweInformacje"]["OfertaUrlNoParams"].split('/')[1] #TODO: parser class?
         day = datetime.today().day
         month = datetime.today().month
         year = datetime.today().year
-        s3_path = f"{self.tour_operator}/{year}/{month:02d}/{day:02d}/{tour_name}/{task_time}.json"
+        s3_path = f"{self.tour_operator}/{year}/{month:02d}/{day:02d}/{tour_name}/{task_time}.{extension}"
 
         return s3_path
 
-    def save_on_s3(self, tour_data, ti) -> None:
+    def save_on_s3(self, tour_data, ti=None, s3_path=None, data_type="parquet") -> None:
         hook = S3Hook(aws_conn_id=self.aws_conn_id)
-        hook.load_string(
-            bucket_name=self.bucket_name,
-            string_data=self.prepare_data(tour_data),
-            key=self.create_s3_path(tour_data, ti),
-            replace=True
-        )
+        if ti:
+            s3_path = self.create_s3_path(tour_data, ti, extension=data_type)
+
+        if data_type == "parquet":
+
+            df = pd.DataFrame([tour_data])
+            buffer = io.BytesIO()
+            df.to_parquet(buffer, engine="fastparquet", index=False)
+            buffer.seek(0)
+
+            hook.load_bytes(
+                bucket_name=self.bucket_name,
+                bytes_data=buffer.getvalue(),
+                key=s3_path,
+                replace=True
+            )
+
+        elif data_type == "json":
+            hook.load_string(
+                bucket_name=self.bucket_name,
+                string_data=self.prepare_data(tour_data),
+                key=s3_path,
+                replace=True
+            )
 
 
 @dag(
     schedule="@daily",
     catchup=False,
     doc_md=__doc__,
-    default_args={"retries": 3, "retry_delay": 30},
+    default_args={"retries": 3, "retry_delay": 30, "retry_exponential_backoff": True},
     tags=["rainbow"],
+    max_active_tasks=20,
+    max_active_runs=1,
 )
 def download_tours_rainbow():
 
@@ -71,7 +92,7 @@ def download_tours_rainbow():
     def get_all_guided_tours(**context) -> list[dict]: #download and save to S3 bucket
         try:
             rs = RainbowScraper()
-            results = rs.get_all_tours(limit=1000)[0:10]
+            results = rs.get_all_tours(limit=1000)[:2]
             logging.info(f"Results: {results}")
             logging.info(f"Tour amount: {len(results)}")  #726
         except Exception:
@@ -87,22 +108,30 @@ def download_tours_rainbow():
             tour_details = rs.get_tour_details(tour)
             return tour_details
 
-        @task
+        @task(priority_weight=2)
         def get_tour_prices(tour_details: dict):
             rs = RainbowScraper()
             tour_prices = rs.get_prices(tour_details)
             return tour_prices
 
 
-        @task
+        @task(priority_weight=3)
         def save_tour_in_s3(tour, tour_details, tour_prices, ti=None):
+            print("merge details")
+            scraper_details = {"TourName": tour_details["BazoweInformacje"]["OfertaUrlNoParams"].split('/')[1], #TODO: add exception
+                                    "ScrapedTS": ti.start_date.strftime("%Y-%m-%d %H:%M"),
+                                    "TourOffice": "Rainbow",
+                                    "version": "v2",
+                                    }
+
             tour_data = {
+                "ScraperDetails": scraper_details,
                 "BasicTourInfo": tour,
                 "TourDetails": tour_details,
                 "Prices": tour_prices
             }
 
-            RainbowS3Saver().save_on_s3(tour_data, ti)
+            RainbowS3Saver().save_on_s3(tour_data, ti=ti)
 
         details = get_tour_details(tour_data)
         prices = get_tour_prices(details)
