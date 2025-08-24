@@ -122,7 +122,7 @@ def download_tours_rainbow():
                                     "ScrapedTS": ti.start_date.strftime("%Y-%m-%d %H:%M"),
                                     "TourOffice": "Rainbow",
                                     "version": "v2",
-                                    }
+                                    } #TODO: the tourname shouldn't be extracted here, as it can lead to failure in file saving
 
             tour_data = {
                 "ScraperDetails": scraper_details,

@@ -5,7 +5,7 @@ import pandas as pd
 import boto3
 from dotenv import load_dotenv
 import os
-
+from pandas import json_normalize
 import tarfile
 import tempfile
 from pathlib import Path
@@ -88,6 +88,7 @@ class RainbowOldTour:
         data.update(scraper_details)
 
         df = pd.DataFrame([data])
+        # df = json_normalize(data)
         df.to_parquet(parquet_path, engine="fastparquet", index=False)
 
         return parquet_path
