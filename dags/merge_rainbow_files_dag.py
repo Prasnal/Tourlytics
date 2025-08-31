@@ -4,6 +4,8 @@ from datetime import datetime
 from airflow.decorators import dag, task
 import dotenv
 import duckdb
+from airflow.providers.amazon.aws.operators.s3 import S3FileTransformOperator
+
 dotenv.load_dotenv()
 
 
@@ -41,7 +43,7 @@ def merge_tours():
         save_path = paths["save_path"]
         con.execute(f"""COPY (
                 SELECT *
-                FROM parquet_scan('{load_path}')
+                FROM parquet_scan('{load_path}/**/*.parquet')
             ) TO '{save_path}'
             (FORMAT 'parquet');""")
         logging.info(f"Merged files from {load_path}/**/*.parquet and saved to {save_path}")
@@ -49,7 +51,8 @@ def merge_tours():
     @task()
     def tar_transformed_files(paths: dict):
         load_path = paths["load_path"]
-        pass
+        destination_path = 'touristics/Rainbow/2024/06/'
+        print("LOAD PATH:", load_path)
 
     paths = create_paths()
     merge_and_save(paths) >> tar_transformed_files(paths)

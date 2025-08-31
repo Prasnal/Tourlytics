@@ -76,7 +76,7 @@ class RainbowS3Saver:
 
 
 @dag(
-    schedule="@daily",
+    schedule="6 * * * *",
     catchup=False,
     doc_md=__doc__,
     default_args={"retries": 3, "retry_delay": 30, "retry_exponential_backoff": True},
@@ -92,7 +92,7 @@ def download_tours_rainbow():
     def get_all_guided_tours(**context) -> list[dict]: #download and save to S3 bucket
         try:
             rs = RainbowScraper()
-            results = rs.get_all_tours(limit=1000)[:2]
+            results = rs.get_all_tours(limit=1000)
             logging.info(f"Results: {results}")
             logging.info(f"Tour amount: {len(results)}")  #726
         except Exception:

@@ -58,7 +58,7 @@ class RainbowOldTour:
 
     def get_scraping_date(self):
         date = self.file_name.split('_')[1].split('T')[0]
-        return datetime.fromisoformat(date)
+        return datetime.fromisoformat(date).date()
 
     def get_tour_name(self):
         return self.file_name.split('_')[0]
@@ -123,7 +123,7 @@ def process_archives(base_dir: str, archive_file: str = None):
             print("UNEXPECTED FILE TYPE:", archive.name)
             continue
 
-        print(f"=== Przetwarzam archiwum: {archive.name} ===")
+        print(f"{datetime.now()} === Przetwarzam archiwum: {archive.name} ===")
         with tempfile.TemporaryDirectory() as tmpdir:
             with tarfile.open(archive, "r:*") as tar:
                 tar.extractall(tmpdir)
@@ -135,7 +135,7 @@ def process_archives(base_dir: str, archive_file: str = None):
                     # print("FULL PATH:", full_path)
 
                     obj = RainbowOldTour(full_path=str(full_path))
-                    print(obj)
+                    #print(obj)
                     try:
                         obj.save_on_s3()
                     except Exception as e:
@@ -153,4 +153,16 @@ if __name__ == '__main__':
     # obj.save_on_s3()
 
     # process_archives("/app/rainbow_results/Rainbow")
-    process_archives("/app/rainbow_results/Rainbow", archive_file="/app/rainbow_results/Rainbow/2024-03-15.tar.gz")
+    paths = [
+        "/app/rainbow_results/Rainbow/2024-03-24.tar.gz",
+        "/app/rainbow_results/Rainbow/2024-03-25.tar.gz",
+        "/app/rainbow_results/Rainbow/2024-03-26.tar.gz",
+        "/app/rainbow_results/Rainbow/2024-03-27.tar.gz",
+        "/app/rainbow_results/Rainbow/2024-03-28.tar.gz",
+        "/app/rainbow_results/Rainbow/2024-03-29.tar.gz",
+        "/app/rainbow_results/Rainbow/2024-03-30.tar.gz",
+    ]
+
+    for path in paths:
+        # process_archives("/app/rainbow_results/Rainbow", archive_file="/app/rainbow_results/Rainbow/2024-03-23.tar.gz")
+        process_archives("/app/rainbow_results/Rainbow", archive_file=path)
