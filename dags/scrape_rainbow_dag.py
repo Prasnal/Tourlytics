@@ -28,7 +28,7 @@ class NewRainbowParser:
 
 
 class RainbowS3Saver:
-    def __init__(self, bucket_name: str ='touristics', aws_conn_id: str ='MINIO_MEMLEAK'):
+    def __init__(self, bucket_name: str ='touristics', aws_conn_id: str ='MINIO_MEMLEAK_3'):
         self.tour_operator = "Rainbow"
         self.bucket_name = bucket_name
         self.aws_conn_id = aws_conn_id
@@ -49,6 +49,9 @@ class RainbowS3Saver:
 
     def save_on_s3(self, tour_data, ti=None, s3_path=None, data_type="parquet") -> None:
         hook = S3Hook(aws_conn_id=self.aws_conn_id)
+
+        print("url:", hook.get_conn().meta.endpoint_url)
+        # print("secrets", hook.get_conn()._request_signer._credentails.access_key)
         if ti:
             s3_path = self.create_s3_path(tour_data, ti, extension=data_type)
 
@@ -79,7 +82,7 @@ class RainbowS3Saver:
     schedule="6 * * * *",
     catchup=False,
     doc_md=__doc__,
-    default_args={"retries": 3, "retry_delay": 30, "retry_exponential_backoff": True},
+    default_args={"retries": 0, "retry_delay": 30, "retry_exponential_backoff": True},
     tags=["rainbow"],
     max_active_tasks=20,
     max_active_runs=1,
@@ -92,7 +95,7 @@ def download_tours_rainbow():
     def get_all_guided_tours(**context) -> list[dict]: #download and save to S3 bucket
         try:
             rs = RainbowScraper()
-            results = rs.get_all_tours(limit=1000)
+            results = rs.get_all_tours(limit=1000)[:5]
             logging.info(f"Results: {results}")
             logging.info(f"Tour amount: {len(results)}")  #726
         except Exception:
