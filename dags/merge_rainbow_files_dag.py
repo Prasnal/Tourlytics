@@ -21,7 +21,7 @@ dotenv.load_dotenv()
     # start_date=datetime(2024, 3, 15),
     # end_date=datetime(2024, 3, 16),
     doc_md=__doc__,
-    default_args={"retries": 0},
+    default_args={"retries": 2},
     tags=["rainbow"],
     max_active_tasks=2,
     max_active_runs=1, #TODO: change later
@@ -126,14 +126,6 @@ def merge_tours():
 
 
 merge_tours_dag = merge_tours()
-
-##### TODO #########
-### 1. tar_transformed_files - change dest_key to use todays date [x]
-### 2. tar_transformed_files - clean up and test [x]
-### 3. clean_up_daty_files - remove all files from yesterday [x]
-### 4. add second MINIO_ID - prod one, current one can be renamed as dev one
-### 5. release!
-### Sprawdzic czy zmergowane pliki da sie sensownnie odczytac i czym sie rozni ich zapis od tych starych plikow
 
 
 
