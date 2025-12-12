@@ -29,10 +29,11 @@ dotenv.load_dotenv()
 def merge_tours():
 
     @task()
-    def create_paths(**context) -> dict: #download and save to S3 bucket
+    def create_paths(**context) -> dict:
         ds = context['logical_date'].strftime("%Y/%m/%d")
         ds_for_saved = context['logical_date'].strftime("%Y-%m-%d")
-        save_path = f"s3://touristics/Rainbow/merged/{ds_for_saved}.parquet"
+        logical_hour = context['logical_date'].strftime("%H")
+        save_path = f"s3://touristics/Rainbow/merged/{ds_for_saved}_{logical_hour}.parquet"
         tarred_path = f"s3://touristics/Rainbow/tarred/{ds_for_saved}.tar.gz"
 
         return {"load_path":f"s3://touristics/Rainbow/{ds}", "save_path":save_path, "tarred_path": tarred_path}
@@ -59,24 +60,13 @@ def merge_tours():
 
 
     @task()
-    def tar_transformed_files(paths: dict):
+    def tar_transformed_files(paths: dict, **context):
         load_path = paths["load_path"]
         destination_path = paths["tarred_path"]
-        print("LOAD PATH:", load_path)
-        print("DESTINATION PATH:", destination_path)
 
-        assert load_path.startswith("s3://"), "load_path musi zaczynać się od s3://"
         bucket = load_path.split("/")[2]
         prefix = "/".join(load_path.split("/")[3:])
 
-        dest_bucket = destination_path.split("/")[2]
-        dest_key = "/".join(destination_path.split("/")[3:])
-
-        print("DEST BUCKET:", dest_bucket)
-        print("DEST KEY:", dest_key)
-
-
-        # Tworzymy hook do S3
         hook = S3Hook(aws_conn_id="MINIO_MEMLEAK_3")
         keys = hook.list_keys(bucket_name=bucket, prefix=prefix)
 
@@ -84,11 +74,9 @@ def merge_tours():
         os.makedirs(download_dir, exist_ok=True)
 
         for s3_key in keys:
-            # file_name = '_'.join(s3_key.split("/")[-2:-1])
-            # print("FILE NAME:", file_name)
-            # local_path = os.path.join(download_dir, file_name)
-            # print("LOCAL PATH:", local_path)
+            print("S3 key")
             local_path = download_dir + '/' + s3_key
+            print("local path 2", local_path)
 
             hook.download_file(
                 key=s3_key,
@@ -106,7 +94,9 @@ def merge_tours():
             tar.add(tar_path, arcname=os.path.basename(tar_path))
 
         dest_bucket = "touristics"
-        dest_key = "Rainbow/tarred/2025-12-11.tar.gz"
+        logical_date = context['logical_date'].strftime("%Y-%m-%d")
+        logical_hour = context['logical_date'].strftime("%H")
+        dest_key = f"Rainbow/tarred/{logical_date}_{logical_hour}.tar.gz"
 
         hook.load_file(
             filename=archive_name,
@@ -117,27 +107,30 @@ def merge_tours():
 
         shutil.rmtree(download_dir)
 
-        return "done"
+        return {"keys": keys, "bucket": bucket, "prefix": prefix}
 
     @task()
-    def clean_up_today_files(paths, x: str):
-        print("PATH:", paths)
+    def clean_up_today_files(delete_details, paths: dict):
+        bucket = delete_details['bucket']
+        keys = delete_details['keys']
+        hook = S3Hook(aws_conn_id="MINIO_MEMLEAK_3")
+        hook.delete_objects(bucket=bucket, keys=keys)
 
 
 
 
     paths = create_paths()
-    tarred = tar_transformed_files(paths)
-    x = merge_and_save(paths)
-    clean_up_today_files(tarred, x)
+    delete_details = tar_transformed_files(paths)
+    paths_details = merge_and_save(paths)
+    clean_up_today_files(delete_details, paths_details)
 
 
 merge_tours_dag = merge_tours()
 
 ##### TODO #########
-### 1. tar_transformed_files - change dest_key to use todays date
-### 2. tar_transformed_files - clean up and test
-### 3. clean_up_daty_files - remove all files from yesterday
+### 1. tar_transformed_files - change dest_key to use todays date [x]
+### 2. tar_transformed_files - clean up and test [x]
+### 3. clean_up_daty_files - remove all files from yesterday [x]
 ### 4. add second MINIO_ID - prod one, current one can be renamed as dev one
 ### 5. release!
 ### Sprawdzic czy zmergowane pliki da sie sensownnie odczytac i czym sie rozni ich zapis od tych starych plikow
