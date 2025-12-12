@@ -95,7 +95,7 @@ def download_tours_rainbow():
     def get_all_guided_tours(**context) -> list[dict]: #download and save to S3 bucket
         try:
             rs = RainbowScraper()
-            results = rs.get_all_tours(limit=1000)[:5]
+            results = rs.get_all_tours(limit=1000)
             logging.info(f"Results: {results}")
             logging.info(f"Tour amount: {len(results)}")  #726
         except Exception:
