@@ -79,12 +79,12 @@ class RainbowS3Saver:
 
 
 @dag(
-    schedule="6 * * * *",
+    schedule="0 */2 * * *",
     catchup=False,
     doc_md=__doc__,
-    default_args={"retries": 0, "retry_delay": 30, "retry_exponential_backoff": True},
+    default_args={"retries": 3, "retry_delay": 30, "retry_exponential_backoff": True},
     tags=["rainbow"],
-    max_active_tasks=20,
+    max_active_tasks=30,
     max_active_runs=1,
 )
 def download_tours_rainbow():
